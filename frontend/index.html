@@ -1,0 +1,919 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Complaint Classifier — Banking Intelligence</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Mono:ital,wght@0,400;0,500;1,400&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;1,9..40,300&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:        #0a0c10;
+      --surface:   #111318;
+      --border:    #1e2128;
+      --border-hi: #2d3240;
+      --text:      #e8eaf0;
+      --muted:     #6b7280;
+      --accent:    #f59e0b;
+      --accent-dim:#b45309;
+      --red:       #ef4444;
+      --green:     #22c55e;
+      --blue:      #3b82f6;
+      --purple:    #a78bfa;
+      --card-bg:   #13161d;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'DM Sans', sans-serif;
+      font-size: 15px;
+      line-height: 1.6;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* ── Noise texture overlay ── */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.03'/%3E%3C/svg%3E");
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* ── Grid lines ── */
+    body::after {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image:
+        linear-gradient(var(--border) 1px, transparent 1px),
+        linear-gradient(90deg, var(--border) 1px, transparent 1px);
+      background-size: 60px 60px;
+      opacity: 0.4;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* ── Glow ── */
+    .glow-orb {
+      position: fixed;
+      top: -200px;
+      right: -200px;
+      width: 600px;
+      height: 600px;
+      background: radial-gradient(circle, rgba(245,158,11,0.06) 0%, transparent 70%);
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    #root { position: relative; z-index: 1; }
+
+    /* ── Layout ── */
+    .layout {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    /* ── Header ── */
+    header {
+      padding: 32px 0 28px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .logo {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .logo-mark {
+      width: 36px;
+      height: 36px;
+      background: var(--accent);
+      clip-path: polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      animation: pulse-hex 3s ease-in-out infinite;
+    }
+
+    @keyframes pulse-hex {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.8; transform: scale(0.96); }
+    }
+
+    .logo-text {
+      font-family: 'Syne', sans-serif;
+      font-weight: 800;
+      font-size: 18px;
+      letter-spacing: -0.02em;
+    }
+
+    .logo-text span { color: var(--accent); }
+
+    .status-badge {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-family: 'DM Mono', monospace;
+      font-size: 11px;
+      color: var(--muted);
+      border: 1px solid var(--border);
+      padding: 4px 12px;
+      border-radius: 20px;
+    }
+
+    .status-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--green);
+      animation: blink 2s ease-in-out infinite;
+    }
+
+    @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
+
+    /* ── Hero ── */
+    .hero {
+      padding: 64px 0 48px;
+      text-align: center;
+    }
+
+    .hero-eyebrow {
+      font-family: 'DM Mono', monospace;
+      font-size: 11px;
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: 16px;
+    }
+
+    h1 {
+      font-family: 'Syne', sans-serif;
+      font-weight: 800;
+      font-size: clamp(36px, 5vw, 60px);
+      line-height: 1.05;
+      letter-spacing: -0.04em;
+      margin-bottom: 20px;
+    }
+
+    h1 em {
+      font-style: normal;
+      color: var(--accent);
+    }
+
+    .hero-sub {
+      color: var(--muted);
+      font-size: 16px;
+      max-width: 480px;
+      margin: 0 auto 48px;
+    }
+
+    /* ── Tabs ── */
+    .tabs {
+      display: flex;
+      gap: 4px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 4px;
+      width: fit-content;
+      margin: 0 auto 40px;
+    }
+
+    .tab {
+      padding: 8px 20px;
+      border-radius: 7px;
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--muted);
+      border: none;
+      background: transparent;
+      transition: all 0.2s;
+    }
+
+    .tab.active {
+      background: var(--accent);
+      color: #000;
+      font-weight: 600;
+    }
+
+    /* ── Input panel ── */
+    .panel {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 28px;
+      margin-bottom: 24px;
+      animation: fadeUp 0.4s ease both;
+    }
+
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(16px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .panel-label {
+      font-family: 'DM Mono', monospace;
+      font-size: 10px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 12px;
+    }
+
+    textarea {
+      width: 100%;
+      background: var(--bg);
+      border: 1px solid var(--border-hi);
+      border-radius: 10px;
+      color: var(--text);
+      font-family: 'DM Sans', sans-serif;
+      font-size: 14px;
+      line-height: 1.7;
+      padding: 16px;
+      resize: vertical;
+      min-height: 140px;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+
+    textarea:focus { border-color: var(--accent); }
+    textarea::placeholder { color: var(--muted); }
+
+    .char-count {
+      font-family: 'DM Mono', monospace;
+      font-size: 11px;
+      color: var(--muted);
+      text-align: right;
+      margin-top: 6px;
+    }
+
+    /* ── Drop zone ── */
+    .drop-zone {
+      border: 2px dashed var(--border-hi);
+      border-radius: 12px;
+      padding: 48px 24px;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.2s;
+      background: var(--bg);
+    }
+
+    .drop-zone:hover, .drop-zone.drag-over {
+      border-color: var(--accent);
+      background: rgba(245, 158, 11, 0.03);
+    }
+
+    .drop-icon {
+      font-size: 36px;
+      margin-bottom: 12px;
+    }
+
+    .drop-title {
+      font-family: 'Syne', sans-serif;
+      font-weight: 700;
+      font-size: 16px;
+      margin-bottom: 6px;
+    }
+
+    .drop-sub { font-size: 13px; color: var(--muted); }
+
+    .file-chosen {
+      margin-top: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      font-family: 'DM Mono', monospace;
+      font-size: 12px;
+      color: var(--accent);
+    }
+
+    /* ── Button ── */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 12px 28px;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      border: none;
+      transition: all 0.18s;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #000;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: #fbbf24;
+      transform: translateY(-1px);
+      box-shadow: 0 8px 24px rgba(245,158,11,0.25);
+    }
+
+    .btn-primary:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    .btn-ghost {
+      background: transparent;
+      color: var(--muted);
+      border: 1px solid var(--border-hi);
+    }
+
+    .btn-ghost:hover { border-color: var(--accent); color: var(--text); }
+
+    .btn-row {
+      display: flex;
+      gap: 12px;
+      margin-top: 20px;
+    }
+
+    /* ── Spinner ── */
+    .spinner {
+      width: 16px;
+      height: 16px;
+      border: 2px solid rgba(0,0,0,0.3);
+      border-top-color: #000;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── Result card ── */
+    .result-card {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      overflow: hidden;
+      animation: fadeUp 0.4s ease both;
+    }
+
+    .result-header {
+      padding: 20px 28px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .result-title {
+      font-family: 'Syne', sans-serif;
+      font-weight: 700;
+      font-size: 15px;
+    }
+
+    .result-meta {
+      font-family: 'DM Mono', monospace;
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .result-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 1px;
+      background: var(--border);
+    }
+
+    .result-cell {
+      background: var(--card-bg);
+      padding: 20px 24px;
+    }
+
+    .cell-label {
+      font-family: 'DM Mono', monospace;
+      font-size: 10px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 8px;
+    }
+
+    .cell-value {
+      font-family: 'Syne', sans-serif;
+      font-weight: 700;
+      font-size: 20px;
+    }
+
+    .cell-sub {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    /* ── Badges ── */
+    .badge {
+      display: inline-block;
+      padding: 3px 10px;
+      border-radius: 20px;
+      font-size: 11px;
+      font-weight: 600;
+      font-family: 'DM Mono', monospace;
+      letter-spacing: 0.04em;
+    }
+
+    .badge-critical { background: rgba(239,68,68,0.15); color: #f87171; border: 1px solid rgba(239,68,68,0.3); }
+    .badge-high { background: rgba(245,158,11,0.15); color: #fbbf24; border: 1px solid rgba(245,158,11,0.3); }
+    .badge-medium { background: rgba(59,130,246,0.15); color: #60a5fa; border: 1px solid rgba(59,130,246,0.3); }
+    .badge-low { background: rgba(34,197,94,0.15); color: #4ade80; border: 1px solid rgba(34,197,94,0.3); }
+    .badge-negative { background: rgba(239,68,68,0.12); color: #fca5a5; border: 1px solid rgba(239,68,68,0.2); }
+    .badge-neutral { background: rgba(107,114,128,0.15); color: #9ca3af; border: 1px solid rgba(107,114,128,0.3); }
+    .badge-positive { background: rgba(34,197,94,0.12); color: #86efac; border: 1px solid rgba(34,197,94,0.2); }
+    .badge-escalate { background: rgba(239,68,68,0.12); color: #fca5a5; border: 1px solid rgba(239,68,68,0.2); }
+    .badge-investigate { background: rgba(245,158,11,0.12); color: #fcd34d; border: 1px solid rgba(245,158,11,0.2); }
+    .badge-standard_response { background: rgba(59,130,246,0.12); color: #93c5fd; border: 1px solid rgba(59,130,246,0.2); }
+    .badge-auto_close { background: rgba(34,197,94,0.12); color: #86efac; border: 1px solid rgba(34,197,94,0.2); }
+
+    /* ── Risk bar ── */
+    .risk-bar-track {
+      height: 6px;
+      background: var(--border-hi);
+      border-radius: 3px;
+      margin-top: 10px;
+      overflow: hidden;
+    }
+
+    .risk-bar-fill {
+      height: 100%;
+      border-radius: 3px;
+      transition: width 0.8s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    /* ── Batch table ── */
+    .batch-table-wrap {
+      overflow-x: auto;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+
+    thead { background: var(--surface); }
+
+    th {
+      padding: 12px 16px;
+      text-align: left;
+      font-family: 'DM Mono', monospace;
+      font-size: 10px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--muted);
+      font-weight: 400;
+      white-space: nowrap;
+      border-bottom: 1px solid var(--border);
+    }
+
+    td {
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: middle;
+    }
+
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: rgba(255,255,255,0.01); }
+
+    .narrative-cell {
+      max-width: 320px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    /* ── Stats bar ── */
+    .stats-bar {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 1px;
+      background: var(--border);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+      margin-bottom: 24px;
+    }
+
+    .stat-item {
+      background: var(--card-bg);
+      padding: 16px 20px;
+      text-align: center;
+    }
+
+    .stat-num {
+      font-family: 'Syne', sans-serif;
+      font-weight: 800;
+      font-size: 24px;
+      color: var(--accent);
+    }
+
+    .stat-label {
+      font-family: 'DM Mono', monospace;
+      font-size: 10px;
+      color: var(--muted);
+      margin-top: 2px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    /* ── Error ── */
+    .error-box {
+      background: rgba(239,68,68,0.08);
+      border: 1px solid rgba(239,68,68,0.2);
+      border-radius: 10px;
+      padding: 14px 18px;
+      color: #fca5a5;
+      font-size: 13px;
+      margin-top: 16px;
+      font-family: 'DM Mono', monospace;
+    }
+
+    /* ── Download btn ── */
+    .download-row {
+      padding: 16px 24px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    /* ── Footer ── */
+    footer {
+      border-top: 1px solid var(--border);
+      margin-top: 80px;
+      padding: 24px 0;
+      text-align: center;
+      font-family: 'DM Mono', monospace;
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    @media (max-width: 640px) {
+      .stats-bar { grid-template-columns: repeat(2, 1fr); }
+      .result-grid { grid-template-columns: 1fr 1fr; }
+      h1 { font-size: 32px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="glow-orb"></div>
+  <div id="root"></div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+  <script>
+    const { useState, useRef, useCallback } = React;
+    const API_BASE = window.API_BASE || 'http://localhost:8000';
+
+    // ── helpers ───────────────────────────────────────────────────────────────
+    const riskColor = v => v >= 0.65 ? '#ef4444' : v >= 0.35 ? '#f59e0b' : '#22c55e';
+    const confPct = v => `${(v * 100).toFixed(1)}%`;
+
+    function Badge({ value, type }) {
+      const cls = `badge badge-${value}`;
+      const labels = {
+        escalate: '⚡ Escalate',
+        investigate: '🔍 Investigate',
+        standard_response: '📋 Standard',
+        auto_close: '✓ Auto-close',
+        critical: '🔴 Critical',
+        high: '🟠 High',
+        medium: '🔵 Medium',
+        low: '🟢 Low',
+        negative: '↓ Negative',
+        neutral: '→ Neutral',
+        positive: '↑ Positive',
+      };
+      return React.createElement('span', { className: cls }, labels[value] || value);
+    }
+
+    function RiskBar({ value }) {
+      return React.createElement('div', null,
+        React.createElement('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center' } },
+          React.createElement('span', { style: { fontFamily: "'Syne', sans-serif", fontWeight: 700, fontSize: 20 } },
+            (value * 100).toFixed(0) + '%'
+          )
+        ),
+        React.createElement('div', { className: 'risk-bar-track' },
+          React.createElement('div', {
+            className: 'risk-bar-fill',
+            style: { width: `${value * 100}%`, background: riskColor(value) }
+          })
+        )
+      );
+    }
+
+    // ── Single result ─────────────────────────────────────────────────────────
+    function ResultCard({ result }) {
+      const cat = result.category.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+      return React.createElement('div', { className: 'result-card' },
+        React.createElement('div', { className: 'result-header' },
+          React.createElement('span', { className: 'result-title' }, '✦ Classification Result'),
+          React.createElement('span', { className: 'result-meta' }, `${result.processing_time_ms}ms · ID: ${result.complaint_id.slice(0, 8)}`)
+        ),
+        React.createElement('div', { className: 'result-grid' },
+          React.createElement('div', { className: 'result-cell' },
+            React.createElement('div', { className: 'cell-label' }, 'Category'),
+            React.createElement('div', { className: 'cell-value', style: { fontSize: 17 } }, cat),
+            React.createElement('div', { className: 'cell-sub' }, `Confidence: ${confPct(result.confidence)}`)
+          ),
+          React.createElement('div', { className: 'result-cell' },
+            React.createElement('div', { className: 'cell-label' }, 'Urgency'),
+            React.createElement('div', null, React.createElement(Badge, { value: result.urgency })),
+            React.createElement('div', { className: 'cell-sub', style: { marginTop: 6 } }, `Score: ${(result.urgency_score * 100).toFixed(0)}%`)
+          ),
+          React.createElement('div', { className: 'result-cell' },
+            React.createElement('div', { className: 'cell-label' }, 'Sentiment'),
+            React.createElement('div', null, React.createElement(Badge, { value: result.sentiment })),
+            React.createElement('div', { className: 'cell-sub', style: { marginTop: 6 } }, `Compound: ${result.sentiment_compound}`)
+          ),
+          React.createElement('div', { className: 'result-cell' },
+            React.createElement('div', { className: 'cell-label' }, 'Compliance Risk'),
+            React.createElement(RiskBar, { value: result.compliance_risk })
+          ),
+          React.createElement('div', { className: 'result-cell' },
+            React.createElement('div', { className: 'cell-label' }, 'Recommended Action'),
+            React.createElement('div', null, React.createElement(Badge, { value: result.recommended_action }))
+          ),
+          React.createElement('div', { className: 'result-cell' },
+            React.createElement('div', { className: 'cell-label' }, 'Classifier Confidence'),
+            React.createElement(RiskBar, { value: result.confidence })
+          )
+        )
+      );
+    }
+
+    // ── Single tab ────────────────────────────────────────────────────────────
+    function SingleTab() {
+      const [text, setText] = useState('');
+      const [result, setResult] = useState(null);
+      const [loading, setLoading] = useState(false);
+      const [error, setError] = useState(null);
+
+      const classify = useCallback(async () => {
+        if (text.trim().length < 10) return;
+        setLoading(true); setError(null); setResult(null);
+        try {
+          const resp = await fetch(`${API_BASE}/classify`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ narrative: text }),
+          });
+          if (!resp.ok) {
+            const e = await resp.json();
+            throw new Error(e.detail || `HTTP ${resp.status}`);
+          }
+          setResult(await resp.json());
+        } catch (e) {
+          setError(e.message);
+        } finally {
+          setLoading(false);
+        }
+      }, [text]);
+
+      const examples = [
+        "The debt collector called me at midnight threatening to have me arrested if I didn't pay immediately. They used abusive language and wouldn't stop calling.",
+        "My mortgage servicer applied my payment to fees instead of principal and refuses to correct it despite multiple calls over the past 3 months.",
+        "Equifax is reporting a delinquent account that I never opened. I filed a dispute 45 days ago and have received no response.",
+      ];
+
+      return React.createElement('div', null,
+        React.createElement('div', { className: 'panel' },
+          React.createElement('div', { className: 'panel-label' }, 'Complaint Narrative'),
+          React.createElement('textarea', {
+            value: text,
+            onChange: e => setText(e.target.value),
+            placeholder: 'Paste the consumer complaint text here…',
+          }),
+          React.createElement('div', { className: 'char-count' }, `${text.length} / 10,000`),
+
+          React.createElement('div', { style: { marginTop: 16 } },
+            React.createElement('div', { className: 'panel-label' }, 'Try an example'),
+            React.createElement('div', { style: { display: 'flex', gap: 8, flexWrap: 'wrap' } },
+              examples.map((ex, i) =>
+                React.createElement('button', {
+                  key: i,
+                  className: 'btn btn-ghost',
+                  style: { fontSize: 12, padding: '6px 12px' },
+                  onClick: () => setText(ex),
+                }, `Example ${i + 1}`)
+              )
+            )
+          ),
+
+          React.createElement('div', { className: 'btn-row' },
+            React.createElement('button', {
+              className: 'btn btn-primary',
+              onClick: classify,
+              disabled: loading || text.trim().length < 10,
+            },
+              loading
+                ? [React.createElement('div', { key: 's', className: 'spinner' }), 'Classifying…']
+                : '⚡ Classify Complaint'
+            ),
+            result && React.createElement('button', {
+              className: 'btn btn-ghost',
+              onClick: () => { setResult(null); setText(''); },
+            }, 'Clear')
+          ),
+          error && React.createElement('div', { className: 'error-box' }, `Error: ${error}`)
+        ),
+        result && React.createElement(ResultCard, { result })
+      );
+    }
+
+    // ── CSV tab ───────────────────────────────────────────────────────────────
+    function CsvTab() {
+      const [file, setFile] = useState(null);
+      const [dragging, setDragging] = useState(false);
+      const [loading, setLoading] = useState(false);
+      const [error, setError] = useState(null);
+      const [stats, setStats] = useState(null);
+      const fileRef = useRef();
+
+      const handleFile = f => {
+        if (f && f.name.endsWith('.csv')) { setFile(f); setError(null); }
+        else setError('Please upload a .csv file.');
+      };
+
+      const onDrop = e => {
+        e.preventDefault(); setDragging(false);
+        handleFile(e.dataTransfer.files[0]);
+      };
+
+      const classify = async () => {
+        if (!file) return;
+        setLoading(true); setError(null); setStats(null);
+        const formData = new FormData();
+        formData.append('file', file);
+        try {
+          const resp = await fetch(`${API_BASE}/classify/csv`, {
+            method: 'POST', body: formData,
+          });
+          if (!resp.ok) {
+            const e = await resp.json();
+            throw new Error(e.detail || `HTTP ${resp.status}`);
+          }
+          const blob = await resp.blob();
+          const text = await blob.text();
+          const lines = text.split('\n').filter(Boolean);
+          setStats({ rows: lines.length - 1, size: (blob.size / 1024).toFixed(1) });
+          // trigger download
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url; a.download = 'classified_complaints.csv';
+          a.click(); URL.revokeObjectURL(url);
+        } catch (e) {
+          setError(e.message);
+        } finally {
+          setLoading(false);
+        }
+      };
+
+      return React.createElement('div', { className: 'panel' },
+        React.createElement('div', { className: 'panel-label' }, 'Upload CFPB CSV'),
+        React.createElement('div', {
+          className: `drop-zone ${dragging ? 'drag-over' : ''}`,
+          onDragOver: e => { e.preventDefault(); setDragging(true); },
+          onDragLeave: () => setDragging(false),
+          onDrop,
+          onClick: () => fileRef.current.click(),
+        },
+          React.createElement('div', { className: 'drop-icon' }, '📂'),
+          React.createElement('div', { className: 'drop-title' }, 'Drop your complaints CSV here'),
+          React.createElement('div', { className: 'drop-sub' },
+            'Must contain a "Consumer complaint narrative" column · Supports CFPB format directly'
+          ),
+          file && React.createElement('div', { className: 'file-chosen' },
+            `✓ ${file.name} (${(file.size / 1024).toFixed(0)} KB)`
+          )
+        ),
+        React.createElement('input', {
+          type: 'file', ref: fileRef, accept: '.csv',
+          style: { display: 'none' },
+          onChange: e => handleFile(e.target.files[0]),
+        }),
+
+        stats && React.createElement('div', { className: 'stats-bar', style: { marginTop: 20 } },
+          React.createElement('div', { className: 'stat-item' },
+            React.createElement('div', { className: 'stat-num' }, stats.rows),
+            React.createElement('div', { className: 'stat-label' }, 'Classified')
+          ),
+          React.createElement('div', { className: 'stat-item' },
+            React.createElement('div', { className: 'stat-num' }, stats.size + ' KB'),
+            React.createElement('div', { className: 'stat-label' }, 'Output size')
+          ),
+          React.createElement('div', { className: 'stat-item' },
+            React.createElement('div', { className: 'stat-num', style: { color: '#22c55e' } }, '✓'),
+            React.createElement('div', { className: 'stat-label' }, 'Downloaded')
+          ),
+          React.createElement('div', { className: 'stat-item' },
+            React.createElement('div', { className: 'stat-num' }, '7'),
+            React.createElement('div', { className: 'stat-label' }, 'New columns')
+          )
+        ),
+
+        React.createElement('div', { className: 'btn-row' },
+          React.createElement('button', {
+            className: 'btn btn-primary',
+            onClick: classify,
+            disabled: !file || loading,
+          },
+            loading
+              ? [React.createElement('div', { key: 's', className: 'spinner' }), 'Processing…']
+              : '↓ Classify & Download CSV'
+          )
+        ),
+        error && React.createElement('div', { className: 'error-box' }, `Error: ${error}`)
+      );
+    }
+
+    // ── App ───────────────────────────────────────────────────────────────────
+    function App() {
+      const [tab, setTab] = useState('single');
+      const [apiStatus, setApiStatus] = useState('checking');
+
+      React.useEffect(() => {
+        fetch(`${API_BASE}/health`)
+          .then(r => r.ok ? setApiStatus('online') : setApiStatus('error'))
+          .catch(() => setApiStatus('offline'));
+      }, []);
+
+      const dotColor = apiStatus === 'online' ? '#22c55e' : apiStatus === 'offline' ? '#ef4444' : '#f59e0b';
+
+      return React.createElement('div', { id: 'root' },
+        React.createElement('div', { className: 'layout' },
+          // Header
+          React.createElement('header', null,
+            React.createElement('div', { className: 'logo' },
+              React.createElement('div', { className: 'logo-mark' }),
+              React.createElement('div', { className: 'logo-text' },
+                'Complaint', React.createElement('span', null, 'AI')
+              )
+            ),
+            React.createElement('div', { className: 'status-badge' },
+              React.createElement('div', { className: 'status-dot', style: { background: dotColor } }),
+              `API ${apiStatus}`
+            )
+          ),
+
+          // Hero
+          React.createElement('div', { className: 'hero' },
+            React.createElement('div', { className: 'hero-eyebrow' }, '⬡ Banking Intelligence Platform'),
+            React.createElement('h1', null,
+              'Classify complaints ', React.createElement('em', null, 'instantly'), '.',
+              React.createElement('br', null), 'Act on risk ', React.createElement('em', null, 'confidently'), '.'
+            ),
+            React.createElement('p', { className: 'hero-sub' },
+              'ML-powered triage for consumer banking complaints — category, urgency, sentiment, compliance risk, and recommended action in milliseconds.'
+            ),
+
+            // Tabs
+            React.createElement('div', { className: 'tabs' },
+              React.createElement('button', {
+                className: `tab ${tab === 'single' ? 'active' : ''}`,
+                onClick: () => setTab('single'),
+              }, 'Single Complaint'),
+              React.createElement('button', {
+                className: `tab ${tab === 'csv' ? 'active' : ''}`,
+                onClick: () => setTab('csv'),
+              }, 'Batch CSV Upload'),
+            ),
+
+            tab === 'single'
+              ? React.createElement(SingleTab, null)
+              : React.createElement(CsvTab, null)
+          ),
+
+          // Footer
+          React.createElement('footer', null,
+            'Banking Complaint Classifier · Powered by scikit-learn + FastAPI · Docker-compose deployed'
+          )
+        )
+      );
+    }
+
+    ReactDOM.createRoot(document.getElementById('root')).render(React.createElement(App));
+  </script>
+</body>
+</html>
